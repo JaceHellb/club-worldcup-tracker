@@ -1,3 +1,18 @@
+# Private administrative information
 private/
 backups/
+
+# Local backups and temporary files
+*.bak
+*.tmp
+tempCodeRunnerFile.js
+
+# Dependencies
 node_modules/
+
+# Environment files
+.env
+.env.*
+
+# macOS
+.DS_Store
