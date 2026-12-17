@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1100, viewport-fit=cover">
+<title>Tracker admin</title>
+<link rel="stylesheet" href="/style.css">
+<style>body{min-width:1100px}</style>
+</head>
+<body>
+<h1>Tracker admin <span id="st"></span></h1>
+<p class="sub">Local editor. Every change saves automatically to <code>site/data.json</code>. Each cycle is stored separately. Publish by deploying the <code>site</code> folder.</p>
+<div class="cyc"><label for="cy">Cycle</label><select id="cy"></select><button class="btn" id="newc">+ New cycle</button><button class="btn" id="mkdef">Set as default</button></div>
+<div id="cset" style="margin-bottom:12px"></div>
+<div class="tabs" id="tabs"></div>
+<div id="main"><div class="card empty">Loading…</div></div>
+<script src="/core.js"></script>
+<script>
+let D = null, L = [], cy = null, cur = "UEFA", Q = { club: "", count: 1, pts: "" };
+const AS = {}, uid = () => Math.random().toString(36).slice(2, 9);
+const as = () => AS[cy.id + "|" + cur] || cy.seasons[cur][0];
+const setCy = id => { cy = D.cycles.find(c => c.id === id) || D.cycles[0]; Q.club = ""; };
+
+// ---------- saving ----------
+let tm;
+function setSt(t, bad) { const s = document.getElementById("st"); s.textContent = t; s.className = bad ? "bad" : ""; }
+function save(noTouch) { if (!noTouch) cy.updated = new Date().toISOString(); D.updated = new Date().toISOString(); setSt("Saving…"); clearTimeout(tm); tm = setTimeout(flush, 250); }
+async function flush() {
+  try {
+    const h = { "Content-Type": "application/json" };
+    const a = await fetch("/api/data", { method: "POST", headers: h, body: JSON.stringify(D) });
+    const b = await fetch("/api/log", { method: "POST", headers: h, body: JSON.stringify(L.slice(0, 500)) });
+    if (!a.ok || !b.ok) throw new Error("bad response");
+    setSt("Saved ✓ " + new Date().toLocaleTimeString());
+  } catch (e) { setSt("⚠ NOT saved. Is node server.js running? (after updating, check server.js too)", true); }
+}
+window.addEventListener("beforeunload", e => { if (document.getElementById("st").className === "bad") e.preventDefault(); });
+async function init() {
+  try {
+    D = normalize(await (await fetch("/api/data")).json());
+    L = await (await fetch("/api/log")).json(); L.forEach(e => { if (!e.cyc) e.cyc = "cwc2029"; });
+    setCy(location.hash.slice(1) || D.active); render(); setSt("Loaded ✓");
+    if (!(await (await fetch("/api/data")).json()).cycles) save(); // write the upgraded cycle format once
+  } catch (e) { document.getElementById("main").innerHTML = '<div class="card empty">Could not load data. Start the server with <code>node server.js</code> and open http://localhost:3000/admin</div>'; }
+}
+
+// ---------- views ----------
+const LBL = { w: "win", d: "draw", s: "stage progressed", adj: "point" };
+const fieldOf = (type, k) => (type === "s" && CONF[k].stages) ? "stage" : type;
+function logText(e) {
+  const n = Math.abs(e.amt), sg = e.amt < 0 ? "−" : "+";
+  let w = LBL[e.type]; if (n !== 1) w = e.type === "s" ? "stages progressed" : w + "s";
+  return `${sg}${n} ${w} · ${esc(e.name)} · ${esc(e.season)}`;
+}
+// ---------- suggestions pulled from every cycle ----------
+let lastAuto = "", lastAutoCh = "", lastAutoHost = {}, lastAutoDq = {};
+// every club used in any cycle and confederation: name -> { name, country }
+function allKnown() {
+  const m = new Map();
+  D.cycles.forEach(c => KEYS.forEach(k => c.clubs[k].forEach(x => { const key = lc(x.name);
+    if (key && (!m.has(key) || (!m.get(key).country && x.country))) m.set(key, { name: x.name.trim(), country: (x.country || "").trim() }); })));
+  return m;
+}
+function knownClubs(k) { // every club used in ANY cycle for this confederation: name -> { name, country }
+  const m = new Map();
+  D.cycles.forEach(c => c.clubs[k].forEach(x => { const key = lc(x.name);
+    if (key && (!m.has(key) || (!m.get(key).country && x.country))) m.set(key, { name: x.name.trim(), country: (x.country || "").trim() }); }));
+  return m;
+}
+function allCountries() { // every country used in any cycle, without duplicates
+  const m = new Map();
+  D.cycles.forEach(c => KEYS.forEach(k => c.clubs[k].forEach(x => { const t = (x.country || "").trim(); if (t && !m.has(lc(t))) m.set(lc(t), t); })));
+  return [...m.values()].sort((a, b) => a.localeCompare(b));
+}
+function conf(k) {
+  const { list, last, q, cf, spots, ss } = calc(cy, k), n = ss.length, a = as(), cw = cy.champions[k], cols = n + 7;
+  const byName = [...list].sort((x, y) => x.c.name.localeCompare(y.c.name));
+  if (!list.some(x => x.c.id === Q.club)) Q.club = byName.length ? byName[0].c.id : "";
+  const countries = allCountries(), here = new Set(cy.clubs[k].map(c => lc(c.name)));
+  const names = [...knownClubs(k).values()].filter(x => !here.has(lc(x.name))).sort((a, b) => a.name.localeCompare(b.name));
+  const logs = L.filter(e => e.cyc === cy.id && e.conf === k).slice(0, 12);
+  let h = `<div class="card"><div class="sec"><h2>${cf.comp} · ${esc(cy.name)}</h2><span>${q.length} of ${hostDeductions(cy)[k] ? spots + " spots filled (base " : ""}<input type="number" class="sp" min="0" data-spots="1" value="${cy.spots[k]}" aria-label="Spots">${hostDeductions(cy)[k] ? " − " + hostDeductions(cy)[k] + " for extra host)" : " spot" + (spots > 1 ? "s" : "") + " filled"}${cf.champ ? "" : " · no automatic champion spot"}</span></div>
+  <p class="note" style="margin:0 0 8px">${rulesText(k, cy)}</p>
+  <div class="row"><input type="text" id="nn" list="cn" autocomplete="off" placeholder="Club name" aria-label="Club name"><input type="text" id="nc" list="cl" placeholder="Country" aria-label="Country">
+  <button class="btn p" id="add">Add club</button></div><datalist id="cl">${countries.map(c => `<option value="${esc(c)}">`).join("")}</datalist><datalist id="cn">${names.map(x => `<option value="${esc(x.name)}" label="${esc(x.country)}">`).join("")}</datalist></div>`;
+  if (cf.champ) h += `<div class="card"><h3>🏆 Tournament winners</h3><p class="note" style="margin:0 0 8px">Pick the winner of each season. That club is marked Qualified · Champion automatically, and takes a spot ahead of the ranking.</p>
+  <div class="row">${ss.map(s => `<label class="wn">${s} winner<br><select data-win="${s}"><option value="">Not decided</option>${byName.map(x => `<option value="${x.c.id}" ${cw[s] === x.c.id ? "selected" : ""}>${esc(x.c.name)}</option>`).join("")}</select></label>`).join("")}</div></div>`;
+  h += `<div class="card"><h3>Live update</h3>
+  <div class="row"><select id="qc" aria-label="Club">${byName.map(x => `<option value="${x.c.id}" ${x.c.id === Q.club ? "selected" : ""}>${esc(x.c.name)}${x.c.country ? " (" + esc(x.c.country) + ")" : ""}</option>`).join("") || "<option value=''>No clubs yet</option>"}</select>
+  <select id="qs" aria-label="Season">${ss.map(s => `<option ${s === a ? "selected" : ""}>${s}</option>`).join("")}</select>
+  <input type="number" class="w" id="qn" min="1" value="${Q.count}" aria-label="Count"></div>
+  <div class="row" style="margin-top:8px"><button class="btn p" data-qa="w">+ Win</button><button class="btn p" data-qa="d">+ Draw</button><button class="btn p" data-qa="s">+ Stage progressed</button></div>
+  <div class="row" style="margin-top:8px"><input type="number" class="w" id="qp" value="${esc(Q.pts)}" placeholder="pts" aria-label="Points to add"><button class="btn" id="qadd">Add points</button><span class="note" style="margin:0">Any number of points, negative to correct. The season picked here is also used by the +W / +D / +S row buttons.</span></div>
+  ${logs.length ? `<h3 style="margin-top:14px">Recent updates</h3><ul class="log">${logs.map(e => `<li><span>${logText(e)} <small>${new Date(e.t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></span><button class="btn s" data-undo="${e.id}">Undo</button></li>`).join("")}</ul>` : ""}</div>
+  <div class="card wrap"><table class="edit rt"><tr class="hd"><th>#</th><th class="l">Club</th><th class="l">Country</th><th>Quick (${a})</th>${ss.map(s => `<th>${s}<br>W / D / ${cf.stages ? "Stage" : "S"} / Adj</th>`).join("")}<th>Total</th><th>Status</th><th></th></tr>`;
+  if (!list.length) h += `<tr><td colspan="${cols}" class="empty">No clubs yet. Add the participants above.</td></tr>`;
+  list.forEach((x, i) => {
+    const c = x.c, isq = isQ(x.st);
+    h += `<tr class="${isq ? "q " : ""}${isDQ(x.st) ? "dq " : ""}${x.st === "champ" ? "champ" : ""}"><td data-label="Rank">${i + 1}</td>
+    <td class="l nm"><input type="text" data-id="${c.id}" data-f="name" value="${esc(c.name)}" aria-label="Club name"></td>
+    <td class="l" data-label="Country"><input type="text" list="cl" data-id="${c.id}" data-f="country" value="${esc(c.country)}" aria-label="Country"></td>
+    <td data-label="Quick (${a})"><div class="qb"><button class="btn s" data-q="w" data-id="${c.id}">+W</button><button class="btn s" data-q="d" data-id="${c.id}">+D</button><button class="btn s" data-q="s" data-id="${c.id}" title="${cf.stages ? "Advance one stage" : "Stage progressed"}">+S</button></div></td>`;
+    ss.forEach(s => { const r = c.seasons[s] || {};
+      const inp = f => `<input type="number" ${f === "adj" ? "" : 'min="0"'} data-id="${c.id}" data-s="${s}" data-f="${f}" value="${r[f] || 0}" aria-label="${f} ${s}">`;
+      const stg = cf.stages ? `<select class="st" data-id="${c.id}" data-s="${s}" data-f="stage" aria-label="Stage reached ${s}">${["No stage", ...cf.stages].map((nm, j) => `<option value="${j}" ${(+r.stage || 0) === j ? "selected" : ""}>${nm}</option>`).join("")}</select>` : inp("s");
+      h += `<td data-label="${s}">${inp("w")}${inp("d")}${stg}${inp("adj")}<span class="pts" id="p-${c.id}-${sid(s)}">${x.won.includes(s) ? "🏆 " : ""}${pts(r, k, cy)} pts</span></td>`; });
+    h += `<td class="tot" data-label="Total" id="t-${c.id}">${x.t}</td><td data-label="Status">${badge(x.st)}</td><td><button class="x" data-del="${c.id}" aria-label="Remove club">✕</button></td></tr>`;
+    if (i === last) h += `<tr class="cut"><td colspan="${cols}"><span>Qualification cut-off</span></td></tr>`;
+  });
+  return h + `</table></div><p class="note">Qualification uses total points across this cycle&rsquo;s seasons. Champions count toward their nation&rsquo;s cap but can exceed it. Adj is a manual point adjustment.</p>`;
+}
+function render() {
+  document.getElementById("cy").innerHTML = cycleOpts(D, cy.id);
+  const md = document.getElementById("mkdef"); md.textContent = D.active === cy.id ? "Default for viewers ✓" : "Set as default"; md.disabled = D.active === cy.id;
+  document.getElementById("tabs").innerHTML = KEYS.map(k => `<button class="${k === cur ? "on" : ""}" data-k="${k}">${k}</button>`).join("") +
+    `<button class="${cur === "CWC" ? "on" : ""}" data-k="CWC">${esc(cy.name)}</button><button class="${cur === "SET" ? "on" : ""}" data-k="SET">⚙ Advanced settings</button>`;
+  renderMain(); renderSettings();
+}
+function renderMain() { document.getElementById("main").innerHTML = cur === "SET" ? settingsHTML() : cur === "CWC" ? cwcHTML(cy, true, D) : conf(cur); }
+const ni = (v, d) => { const n = parseInt(v); return isNaN(n) ? d : Math.max(0, n); };
+function setRule(k, f, idx, v) { // copy the full current rules into the cycle the first time one is changed
+  const r = cy.rules[k] = cy.rules[k] || JSON.parse(JSON.stringify(rulesOf(cy, k)));
+  if (f === "stage" && idx !== undefined) { r.stage = Array.isArray(r.stage) ? r.stage : []; r.stage[+idx] = v; } else r[f] = v;
+}
+function settingsHTML() {
+  let h = `<div class="card"><h2>⚙ Advanced settings · ${esc(cy.name)}</h2><p class="note" style="margin:6px 0 0">These settings apply only to this cycle. Totals, rankings and qualification update straight away.</p></div>
+  <div class="card wrap"><h3>Points per confederation</h3><table class="edit"><tr class="hd"><th class="l">Confederation</th><th>Win</th><th>Draw</th><th class="l">Stage points</th><th></th></tr>`;
+  KEYS.forEach(k => { const R = rulesOf(cy, k), cf = CONF[k];
+    h += `<tr><td class="l"><strong>${k}</strong><br><span class="pts">${cf.comp}</span></td>
+    <td><input type="number" step="any" data-rule="win" data-conf="${k}" value="${R.win}" aria-label="${k} win points"></td>
+    <td><input type="number" step="any" data-rule="draw" data-conf="${k}" value="${R.draw}" aria-label="${k} draw points"></td>
+    <td class="l">${cf.stages ? cf.stages.map((nm, i) => `<label class="wn">${cf.short[i]}<br><input type="number" step="any" data-rule="stage" data-conf="${k}" data-idx="${i}" value="${R.stage[i]}" aria-label="${nm} points"></label>`).join(" ") +
+        `<br><span class="wn">Set every stage to</span> <input type="number" step="any" id="sa-${k}" style="width:56px"> <button class="btn s" data-setall="${k}">Apply</button>`
+      : `<input type="number" step="any" data-rule="stage" data-conf="${k}" value="${R.stage}" aria-label="${k} stage points"> <span class="wn">per stage progressed</span>`}</td>
+    <td><button class="btn s" data-rulereset="${k}">Reset to default</button></td></tr>`; });
+  h += `</table><p class="note">UEFA stage points are cumulative: a club that reaches the quarter-final earns the league phase, round of 16 and quarter-final points.</p></div>
+  <div class="card"><h3>Nation cap</h3><p class="note" style="margin:0 0 8px">The most clubs one country can take through the ranking spots. Champions count toward the cap but can exceed it. A country exception overrides its confederation&rsquo;s cap.</p>
+  <div class="row">${KEYS.map(k => `<label class="wn">${k}<br><input type="number" min="0" data-capconf="${k}" value="${cy.nationCap.conf[k] != null ? cy.nationCap.conf[k] : 2}" aria-label="${k} nation cap"></label>`).join("")}</div>
+  <h3 style="margin-top:14px">Country exceptions</h3>
+  ${cy.nationCap.countries.map((x, i) => `<div class="row" style="margin-bottom:6px"><input type="text" list="cla" data-capc="${i}" data-capf="country" value="${esc(x.country)}" placeholder="Country" aria-label="Country"><input type="number" min="0" data-capc="${i}" data-capf="cap" value="${x.cap}" aria-label="Cap"><button class="x" data-capdel="${i}" aria-label="Remove">✕</button></div>`).join("") || '<p class="note" style="margin:0 0 8px">No exceptions yet.</p>'}
+  <button class="btn" data-capadd="1">+ Add country exception</button></div>`;
+  h += dqSettingsHTML();
+  h += hostSettingsHTML();
+  return h;
+}
+function dqInfoHTML(e) { // what happens to the spot of this disqualified club
+  const res = calcBase(cy, e.k), inf = res.dqInfo[e.id]; if (!inf) return "";
+  if (!inf.freed) return "This club was not in a qualifying position, so disqualifying it does not change who qualifies.";
+  const who = inf.was === "champ" ? "a champion" : "in a qualifying position";
+  if (inf.repl) return "Was " + who + ". The spot goes to <strong>" + esc(inf.repl.name) + "</strong>" + (inf.repl.country ? " (" + esc(inf.repl.country) + ")" : "") + " as a Qualified · Replacement.";
+  const g = res.gained.length ? "<strong>" + res.gained.map(esc).join(", ") + "</strong>" : "nobody (no other club is available)";
+  return "Was " + who + ". " + (inf.manualBlank ? "Choose a replacement below. Until then the spot" : "The spot") + " passes to the next club up: " + g + ".";
+}
+function dqSettingsHTML() {
+  const all = []; KEYS.forEach(k => cy.clubs[k].forEach(c => all.push({ k, c }))); all.sort((a, b) => a.c.name.localeCompare(b.c.name));
+  let h = `<div class="card"><h3>Disqualifications</h3><p class="note" style="margin:0 0 8px">Disqualify a club in ${esc(cy.name)}. It turns red in the tables and is labelled Disqualified (or Disqualified · Champion). By default its spot goes to the next club up the ranking, or you can pick a replacement by hand.</p>
+  <div class="row"><input type="text" id="dqn" list="dql" autocomplete="off" placeholder="Club to disqualify" aria-label="Club to disqualify"><button class="btn" id="dqadd">Disqualify</button></div>
+  <datalist id="dql">${all.map(x => `<option value="${esc(x.c.name)}" label="${x.k}">`).join("")}</datalist>`;
+  cy.dq.forEach((e, i) => { const c = cy.clubs[e.k].find(x => x.id === e.id); if (!c) return; const r = e.repl || {};
+    h += `<div style="border-top:1px solid var(--bd);margin-top:10px;padding-top:10px"><div class="row"><strong style="color:var(--red)">${esc(c.name)}</strong><span class="wn">${e.k}${c.country ? " · " + esc(c.country) : ""}</span>
+      <label class="wn" style="margin-left:auto">Replacement <select data-dqmode="${i}" aria-label="Replacement mode"><option value="auto" ${r.mode !== "manual" ? "selected" : ""}>Next club up (automatic)</option><option value="manual" ${r.mode === "manual" ? "selected" : ""}>Choose manually</option></select></label>
+      <button class="btn s" data-dqdel="${i}">Reinstate</button></div>
+      ${r.mode === "manual" ? `<div class="row" style="margin-top:8px"><input type="text" list="cna" autocomplete="off" data-dqr="${i}" data-dqf="name" value="${esc(r.name || "")}" placeholder="Replacement club" aria-label="Replacement club"><input type="text" list="cla" autocomplete="off" data-dqr="${i}" data-dqf="country" value="${esc(r.country || "")}" placeholder="Country" aria-label="Replacement country"></div>` : ""}
+      <p class="note" id="dqinfo-${i}" style="margin:6px 0 0">${dqInfoHTML(e)}</p></div>`; });
+  return h + "</div>";
+}
+function hostInfoHTML(i) {
+  const h = cy.hosts[i], hp = hostPicks(cy)[i];
+  if (!hp) return h.auto === false ? "Type the host club below." : h.country ? "No eligible club from " + esc(h.country) + " yet." : "Enter the host country to fill this host spot automatically.";
+  if (hp.already) return esc(hp.name) + " has already qualified another way, so this host spot is not used.";
+  return "Host spot: <strong>" + esc(hp.name) + "</strong>" + (hp.country ? " (" + esc(hp.country) + ")" : "") + (hp.manual ? " (selected manually)" : " (top ranked club of " + esc(h.country) + " that has not qualified another way)");
+}
+function hostCard() {
+  const N = hostN(cy); let h = "";
+  for (let i = 0; i < N; i++) { const x = cy.hosts[i];
+    h += `<div class="card"><h3>🏟 ${esc(cy.name)} host${N > 1 ? " " + (i + 1) : ""}</h3>
+    <div class="row"><input type="text" list="cla" autocomplete="off" data-h="${i}" data-hf="country" placeholder="Host country" value="${esc(x.country)}" aria-label="Host country"></div>
+    <label class="wn" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" data-h="${i}" data-hf="auto" ${x.auto !== false ? "checked" : ""}> Give this host spot automatically to the top ranked club of the host country</label>
+    ${x.auto === false ? `<div class="row" style="margin-top:8px"><input type="text" list="cna" autocomplete="off" data-h="${i}" data-hf="club" placeholder="Host club (type the club)" value="${esc(x.club)}" aria-label="Host club"><input type="text" list="cla" autocomplete="off" data-h="${i}" data-hf="clubCountry" placeholder="Club country" value="${esc(x.clubCountry)}" aria-label="Host club country"></div>` : ""}
+    <p class="note" id="hinfo-${i}" style="margin:8px 0 0">${hostInfoHTML(i)}</p></div>`; }
+  return h;
+}
+function hostSettingsHTML() {
+  const N = hostN(cy), ded = hostDeductions(cy), dk = Object.keys(ded), unresolved = cy.hostMode === "takes" ? Math.max(0, N - 1 - dk.reduce((a, k) => a + ded[k], 0)) : 0;
+  let h = `<div class="card"><h3>Host countries</h3>
+  <div class="row"><label class="wn">Number of hosts<br><input type="number" min="0" max="8" data-hostcount="1" value="${N}" aria-label="Number of hosts"></label>
+  <label class="wn">Each extra host (after the first)<br><select data-hostmode="1" aria-label="Extra host mode"><option value="adds" ${cy.hostMode !== "takes" ? "selected" : ""}>adds a team to the total</option><option value="takes" ${cy.hostMode === "takes" ? "selected" : ""}>takes a spot from the confederation spots</option></select></label></div>`;
+  if (cy.hostMode === "takes") for (let i = 1; i < N; i++) h += `<div class="row" style="margin-top:8px"><label class="wn">Host ${i + 1} takes a spot from<br><select data-hostfrom="${i}" aria-label="Host ${i + 1} spot source"><option value="">Automatic (confederation of the host club)</option>${KEYS.map(k => `<option value="${k}" ${cy.hosts[i].from === k ? "selected" : ""}>${k}</option>`).join("")}</select></label></div>`;
+  h += `<p class="note">Total teams for ${esc(cy.name)}: <strong>${baseSlots(cy)}</strong>. ` + (N === 0 ? "No host spot." : cy.hostMode === "takes" ? "Extra hosts use up confederation spots" + (dk.length ? " (" + dk.map(k => k + " −" + ded[k]).join(", ") + ")" : "") + ", so the total does not grow." + (unresolved ? " " + unresolved + " extra host(s) have no confederation yet, so no spot is taken until a club is found or you choose one." : "") : "Each host is an extra team on top of the confederation spots.") +
+    " Host details are entered in the host cards at the top of the admin.</p></div>";
+  return h;
+}
+function renderSettings() {
+  const p = prevCycle(D, cy), x = defenderOf(D, cy), c = cy.champion || { name: "", country: "" };
+  const info = !cy.defender ? "Turn on if the rules let the previous cycle&rsquo;s champion in automatically."
+    : !p ? "There is no earlier cycle yet."
+    : !x ? "Set a champion for " + esc(p.name) + " to fill this place."
+    : x.already ? esc(x.name) + " already qualified through the normal route, so no extra place is used."
+    : esc(x.name) + " (" + esc(p.name) + " champion) takes an extra place: " + totalSlots(D, cy) + " teams in total.";
+  const names = [...allKnown().values()].sort((a, b) => a.name.localeCompare(b.name));
+  document.getElementById("cset").innerHTML = `<div class="card" style="margin-top:0"><h3>🏆 ${esc(cy.name)} champion</h3>
+  <div class="row"><input type="text" id="chn" list="cna" autocomplete="off" placeholder="Club that won ${esc(cy.name)}" value="${esc(c.name)}" aria-label="Cycle champion"><input type="text" id="chc" list="cla" placeholder="Country" value="${esc(c.country)}" aria-label="Champion country"></div>
+  <label class="wn" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="chd" ${cy.defender ? "checked" : ""}> Defending champion enters this cycle automatically as an extra team, on top of the ${baseSlots(cy)} teams</label>
+  <p class="note" style="margin:6px 0 0">${info}</p>
+  <datalist id="cna">${names.map(n => `<option value="${esc(n.name)}" label="${esc(n.country)}">`).join("")}</datalist><datalist id="cla">${allCountries().map(n => `<option value="${esc(n)}">`).join("")}</datalist></div>${hostCard()}`;
+}
+
+// ---------- actions ----------
+function addClub() {
+  const n = document.getElementById("nn"), c = document.getElementById("nc");
+  if (!n.value.trim()) { n.focus(); return; }
+  const id = uid(); cy.clubs[cur].push({ id, name: n.value.trim(), country: c.value.trim(), seasons: {} });
+  Q.club = id; lastAuto = ""; save(); render(); document.getElementById("nn").focus();
+}
+function apply(id, type, amt, season) {
+  const c = cy.clubs[cur].find(x => x.id === id); if (!c || !amt) return;
+  const r = c.seasons[season] = c.seasons[season] || { w: 0, d: 0, s: 0, adj: 0, stage: 0 };
+  const f = fieldOf(type, cur), max = f === "stage" ? CONF[cur].stages.length : Infinity, before = +r[f] || 0;
+  r[f] = f === "adj" ? before + amt : Math.min(max, Math.max(0, before + amt));
+  const delta = r[f] - before; if (!delta) return;                 // nothing changed (e.g. already at Final)
+  L.unshift({ id: uid(), t: Date.now(), cyc: cy.id, conf: cur, club: id, name: c.name, season, type, amt: delta });
+  save(); render();
+}
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.k) { cur = t.dataset.k; render(); return; }
+  if (t.id === "add") return addClub();
+  if (t.id === "dqadd") {
+    const v = lc(document.getElementById("dqn").value); if (!v) return;
+    let f = null; KEYS.forEach(k => cy.clubs[k].forEach(c => { if (!f && lc(c.name) === v) f = { k, c }; }));
+    if (!f) { alert("That club is not in this cycle yet. Add it to its confederation first."); return; }
+    if (!cy.dq.some(e => e.id === f.c.id)) { cy.dq.push({ id: f.c.id, k: f.k, repl: { mode: "auto", name: "", country: "" } }); save(); render(); }
+    return;
+  }
+  if (t.dataset.dqdel !== undefined) { cy.dq.splice(+t.dataset.dqdel, 1); save(); render(); return; }
+  if (t.dataset.rulereset) { delete cy.rules[t.dataset.rulereset]; save(); render(); return; }
+  if (t.dataset.setall) { const k = t.dataset.setall, v = parseFloat(document.getElementById("sa-" + k).value); if (isNaN(v)) return; setRule(k, "stage", undefined, 0); cy.rules[k].stage = CONF[k].stages.map(() => v); save(); render(); return; }
+  if (t.dataset.capadd) { cy.nationCap.countries.push({ country: "", cap: 3 }); save(); render(); return; }
+  if (t.dataset.capdel !== undefined) { cy.nationCap.countries.splice(+t.dataset.capdel, 1); save(); render(); return; }
+  if (t.id === "mkdef") { D.active = cy.id; save(); render(); return; }
+  if (t.id === "newc") {
+    const y = parseInt(prompt("Year the Club World Cup is held for this new cycle, e.g. 2033"));
+    if (!y || y < 2000 || y > 2100) return;
+    if (D.cycles.some(c => c.id === "cwc" + y)) { alert("That cycle already exists."); return; }
+    const nc = newCycle(y); D.cycles.push(nc); cy = nc; Q.club = ""; save(); render(); return;
+  }
+  if (t.dataset.del) {
+    if (confirm("Remove this club from " + cy.name + "?")) {
+      cy.clubs[cur] = cy.clubs[cur].filter(c => c.id !== t.dataset.del); cy.dq = cy.dq.filter(e => e.id !== t.dataset.del);
+      Object.keys(cy.champions[cur]).forEach(s => { if (cy.champions[cur][s] === t.dataset.del) delete cy.champions[cur][s]; });
+      save(); render();
+    } return;
+  }
+  if (t.dataset.q) return apply(t.dataset.id, t.dataset.q, 1, as());
+  if (t.dataset.qa) { if (!Q.club) return; return apply(Q.club, t.dataset.qa, Math.max(1, parseInt(Q.count) || 1), as()); }
+  if (t.id === "qadd") { const v = parseInt(Q.pts); if (!Q.club || !v) return; Q.pts = ""; return apply(Q.club, "adj", v, as()); }
+  if (t.dataset.undo) {
+    const i = L.findIndex(x => x.id === t.dataset.undo); if (i < 0) return;
+    const en = L[i], ec = D.cycles.find(x => x.id === en.cyc), c = ec && ec.clubs[en.conf].find(x => x.id === en.club);
+    if (c) { const r = c.seasons[en.season], f = fieldOf(en.type, en.conf); if (r) r[f] = f === "adj" ? (+r.adj || 0) - en.amt : Math.max(0, (+r[f] || 0) - en.amt); }
+    L.splice(i, 1); if (ec) { cy = ec; } save(); render();
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "nn" || e.target.id === "nc") addClub();
+  if (e.target.id === "qp") document.getElementById("qadd").click();
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.dqr !== undefined) { // manually chosen replacement (country auto-fills from known clubs)
+    const i = +t.dataset.dqr, e = cy.dq[i]; if (!e) return; e.repl = e.repl || { mode: "manual", name: "", country: "" };
+    if (t.dataset.dqf === "name") {
+      e.repl.name = t.value.trim(); const cc = document.querySelector(`[data-dqr="${i}"][data-dqf="country"]`), m = allKnown().get(lc(t.value));
+      if (cc) { if (m) { if (!cc.value.trim() || cc.value === lastAutoDq[i]) { cc.value = m.country; lastAutoDq[i] = m.country; } }
+        else if (lastAutoDq[i] && cc.value === lastAutoDq[i]) { cc.value = ""; lastAutoDq[i] = ""; }
+        e.repl.country = cc.value.trim(); }
+    } else e.repl.country = t.value.trim();
+    save(); cy.dq.forEach((x, j) => { const el = document.getElementById("dqinfo-" + j); if (el) el.innerHTML = dqInfoHTML(x); }); return;
+  }
+  if (t.dataset.rule) { setRule(t.dataset.conf, t.dataset.rule, t.dataset.idx, parseFloat(t.value) || 0); save(); return; }
+  if (t.dataset.capconf) { cy.nationCap.conf[t.dataset.capconf] = ni(t.value, 2); save(); return; }
+  if (t.dataset.capc !== undefined) { const x = cy.nationCap.countries[+t.dataset.capc]; if (x) { if (t.dataset.capf === "cap") x.cap = ni(t.value, 2); else x.country = t.value.trim(); } save(); return; }
+  if (t.dataset.h !== undefined && t.dataset.hf !== "auto") { // a host card: country, or the manually typed host club (its country auto-fills like everywhere else)
+    const i = +t.dataset.h, x = cy.hosts[i]; if (!x) return;
+    if (t.dataset.hf === "country") x.country = t.value.trim();
+    else if (t.dataset.hf === "clubCountry") x.clubCountry = t.value.trim();
+    else {
+      x.club = t.value.trim(); const cc = document.querySelector(`[data-h="${i}"][data-hf="clubCountry"]`), m = allKnown().get(lc(t.value));
+      if (cc) { if (m) { if (!cc.value.trim() || cc.value === lastAutoHost[i]) { cc.value = m.country; lastAutoHost[i] = m.country; } }
+        else if (lastAutoHost[i] && cc.value === lastAutoHost[i]) { cc.value = ""; lastAutoHost[i] = ""; }
+        x.clubCountry = cc.value.trim(); }
+    }
+    save(); for (let j = 0; j < hostN(cy); j++) { const hi = document.getElementById("hinfo-" + j); if (hi) hi.innerHTML = hostInfoHTML(j); }
+    if (cur === "CWC") renderMain(); return;
+  }
+  if (t.id === "chn" || t.id === "chc") { // the cycle champion (name auto-fills its country when the club is known)
+    cy.champion = cy.champion || { name: "", country: "" };
+    const cc = document.getElementById("chc");
+    if (t.id === "chn") {
+      cy.champion.name = t.value.trim();
+      const m = allKnown().get(lc(t.value));
+      if (m) { if (!cc.value.trim() || cc.value === lastAutoCh) { cc.value = m.country; lastAutoCh = m.country; } }
+      else if (lastAutoCh && cc.value === lastAutoCh) { cc.value = ""; lastAutoCh = ""; }
+      cy.champion.country = cc.value.trim();
+    } else cy.champion.country = t.value.trim();
+    save(); if (cur === "CWC") renderMain(); return;
+  }
+  if (t.id === "nn") { // known club name: fill in its country (only if the country box is empty or was auto-filled)
+    const nc = document.getElementById("nc"), m = knownClubs(cur).get(lc(t.value));
+    if (m) { if (!nc.value.trim() || nc.value === lastAuto) { nc.value = m.country; lastAuto = m.country; } }
+    else if (lastAuto && nc.value === lastAuto) { nc.value = ""; lastAuto = ""; }
+    return;
+  }
+  if (t.id === "qn") { Q.count = t.value; return; }
+  if (t.id === "qp") { Q.pts = t.value; return; }
+  if (t.dataset.spots) { cy.spots[cur] = Math.max(0, parseInt(t.value) || 0); save(); return; }
+  if (!t.dataset.id) return;
+  const c = cy.clubs[cur].find(x => x.id === t.dataset.id); if (!c) return;
+  if (t.dataset.s) {
+    const r = c.seasons[t.dataset.s] = c.seasons[t.dataset.s] || { w: 0, d: 0, s: 0, adj: 0, stage: 0 };
+    if (t.dataset.f === "adj") r.adj = parseInt(t.value) || 0; else r[t.dataset.f] = Math.max(0, parseInt(t.value) || 0);
+    const p = document.getElementById(`p-${c.id}-${sid(t.dataset.s)}`);
+    if (p) p.textContent = (cy.champions[cur][t.dataset.s] === c.id ? "🏆 " : "") + pts(r, cur, cy) + " pts";
+    const tt = document.getElementById("t-" + c.id); if (tt) tt.textContent = tot(c, cur, cy);
+  } else c[t.dataset.f] = t.value;
+  save();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.dqmode !== undefined) { const e = cy.dq[+t.dataset.dqmode]; e.repl = e.repl || {}; e.repl.mode = t.value === "manual" ? "manual" : "auto"; save(); render(); return; }
+  if (t.id === "chd") { cy.defender = t.checked; save(); render(); return; }
+  if (t.dataset.h !== undefined && t.dataset.hf === "auto") { cy.hosts[+t.dataset.h].auto = t.checked; save(); render(); return; }
+  if (t.dataset.hostcount) { const n = Math.max(0, Math.min(8, parseInt(t.value) || 0)); cy.hostCount = n; while (cy.hosts.length < n) cy.hosts.push(blankHost()); save(); render(); return; }
+  if (t.dataset.hostmode) { cy.hostMode = t.value === "takes" ? "takes" : "adds"; save(); render(); return; }
+  if (t.dataset.hostfrom !== undefined) { cy.hosts[+t.dataset.hostfrom].from = t.value; save(); render(); return; }
+  if (t.id === "cy") { setCy(t.value); location.hash = t.value; render(); return; }
+  if (t.id === "qc") { Q.club = t.value; return; }
+  if (t.id === "qs") { AS[cy.id + "|" + cur] = t.value; render(); return; }
+  if (t.dataset.spots) { render(); return; }
+  if (t.dataset.win) { cy.champions[cur][t.dataset.win] = t.value; if (!t.value) delete cy.champions[cur][t.dataset.win]; save(); render(); return; }
+  if (!t.dataset.id) return;
+  setTimeout(() => { // re-rank after focus has moved, then restore focus
+    const a = document.activeElement, sel = a && a.dataset && a.dataset.id ? `[data-id="${a.dataset.id}"][data-f="${a.dataset.f}"]${a.dataset.s ? `[data-s="${a.dataset.s}"]` : ""}` : null;
+    render(); if (sel) { const el = document.querySelector(sel); if (el) el.focus(); }
+  }, 0);
+});
+init();
+</script>
+</body>
+</html>

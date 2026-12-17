@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=960, viewport-fit=cover">
+<title>Power rankings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1 id="h1">Power rankings</h1>
+<nav class="tabs" aria-label="Pages">
+  <a class="navlink" id="bk" href="index.html">&larr; Qualification tracker</a>
+  <a class="navlink on" href="power.html" aria-current="page">Power rankings</a>
+</nav>
+<div class="cyc" style="margin-top:12px"><label for="cy">Cycle</label><select id="cy"></select></div>
+<div id="upd" class="upd" aria-live="polite"></div>
+<div class="card">
+  <div class="filters">
+    <label>Confederation<select id="fk"></select></label>
+    <label>Year<select id="fy"></select></label>
+    <label>Country<select id="fc"></select></label>
+    <label>Search club<input type="text" id="fs" placeholder="Club name"></label>
+  </div>
+  <p class="note">Each confederation is ranked on its own, with no comparison across confederations or cycles. A year means the season that ends in that year (for the 2029 cycle, 2025 covers 2024/25 for UEFA, AFC and CAF and 2025 for the others). &ldquo;Conf rank&rdquo; ignores the country filter.</p>
+</div>
+<div class="card wrap">
+  <div class="sec"><h2 id="ttl"></h2></div>
+  <p class="note" id="rules" style="margin:0 0 8px"></p>
+  <table id="tbl" class="rt"></table>
+</div>
+<p class="sub" style="margin-top:14px"><a id="bk2" href="index.html">&larr; Back to the qualification tracker</a></p>
+<script src="core.js"></script>
+<script>
+// Read-only power rankings. Reads data.json only. One confederation and one cycle at a time.
+let D = null, cy = null;
+const endYear = s => { const m = /^(\d{4})\/(\d{2})$/.exec(s); return m ? +m[1] + 1 : +s; };
+const cn = c => (c || "").trim().toLowerCase() || "(none)";
+const val = id => document.getElementById(id).value;
+function pick() { const h = location.hash.slice(1); cy = D.cycles.find(c => c.id === h) || D.cycles.find(c => c.id === D.active) || D.cycles[0]; }
+
+function confRows(k) {
+  const info = {}; calc(cy, k).list.forEach(x => { info[x.c.id] = x; });
+  return cy.clubs[k].map(c => {
+    const y = {}; calYears(cy).forEach(v => { y[v] = 0; });
+    cy.seasons[k].forEach(s => { const e = endYear(s); if (y[e] != null) y[e] += pts(c.seasons[s], k, cy); });
+    return { k, c, y, total: tot(c, k, cy), st: info[c.id] ? info[c.id].st : null };
+  });
+}
+function rank(rows, key) { // equal points share a rank (1, 2, 2, 4)
+  const sorted = [...rows].sort((a, b) => key(b) - key(a) || a.c.name.localeCompare(b.c.name)), m = new Map();
+  sorted.forEach((r, i) => m.set(r, i > 0 && key(r) === key(sorted[i - 1]) ? m.get(sorted[i - 1]) : i + 1));
+  return { sorted, m };
+}
+function fill(id, opts) { // keep the current selection when options are rebuilt
+  const el = document.getElementById(id), cur = el.value;
+  el.innerHTML = opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");
+  if (opts.some(o => o[0] === cur)) el.value = cur;
+}
+function fillCountries() {
+  const cs = new Map();
+  cy.clubs[val("fk")].forEach(c => { const key = cn(c.country); if (!cs.has(key)) cs.set(key, key === "(none)" ? "(no country)" : c.country.trim()); });
+  fill("fc", [["all", "All countries"], ...[...cs.entries()].sort((a, b) => a[1].localeCompare(b[1]))]);
+}
+function fillFilters() {
+  document.getElementById("cy").innerHTML = cycleOpts(D, cy.id);
+  fill("fk", KEYS.map(k => [k, k + " · " + CONF[k].comp]));
+  fill("fy", [["all", "All years (total)"], ...calYears(cy).map(y => [String(y), String(y)])]);
+  fillCountries();
+}
+function render() {
+  const fk = val("fk"), fy = val("fy"), fc = val("fc"), q = val("fs").trim().toLowerCase(), YEARS = calYears(cy);
+  const key = r => fy === "all" ? r.total : r.y[fy];
+  const rows = confRows(fk), confRank = rank(rows, key).m;
+  const { sorted, m } = rank(rows.filter(r => (fc === "all" || cn(r.c.country) === fc) && (!q || r.c.name.toLowerCase().includes(q))), key);
+  document.getElementById("h1").textContent = cy.name + " power rankings";
+  document.getElementById("ttl").textContent = CONF[fk].comp + " · " + cy.name;
+  document.getElementById("rules").textContent = rulesText(fk, cy);
+  document.getElementById("bk").href = document.getElementById("bk2").href = "index.html#" + cy.id;
+  document.getElementById("upd").innerHTML = updHTML(cy.updated || D.updated);
+  let h = `<tr class="hd"><th>#</th><th>Conf rank</th><th class="l">Club</th><th class="l">Country</th>${YEARS.map(y => `<th class="${String(y) === fy ? "hl" : ""}">${y}</th>`).join("")}<th>${fy === "all" ? "Total" : "Points"}</th><th>${cy.name}</th></tr>`;
+  if (!sorted.length) h += `<tr><td colspan="${YEARS.length + 6}" class="empty">No clubs match these filters.</td></tr>`;
+  sorted.forEach(r => {
+    h += `<tr><td data-label="Rank">${m.get(r)}</td><td data-label="Conf rank">${confRank.get(r)}</td><td class="l nm"><strong>${esc(r.c.name)}</strong></td><td class="l" data-label="Country">${esc(r.c.country)}</td>` +
+      YEARS.map(y => `<td class="${String(y) === fy ? "hl" : ""}" data-label="${y}">${r.y[y]}</td>`).join("") +
+      `<td class="pw" data-label="${fy === "all" ? "Total" : "Points"}">${key(r)}</td><td data-label="${esc(cy.name)}">${(isQ(r.st) || isDQ(r.st)) ? badge(r.st) : '<span class="badge">&ndash;</span>'}</td></tr>`;
+  });
+  document.getElementById("tbl").innerHTML = h;
+}
+async function load() {
+  try { const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" }); D = normalize(await r.json()); pick(); fillFilters(); render(); }
+  catch (e) { if (!D) document.getElementById("tbl").innerHTML = '<tr><td class="empty">Data could not be loaded. Serve the folder with a web server (see README).</td></tr>'; }
+}
+document.getElementById("cy").addEventListener("change", e => { location.hash = e.target.value; });
+window.addEventListener("hashchange", () => { if (D) { pick(); fillFilters(); render(); } });
+document.getElementById("fk").addEventListener("change", () => { fillCountries(); render(); });
+["fy", "fc"].forEach(id => document.getElementById(id).addEventListener("change", render));
+document.getElementById("fs").addEventListener("input", render);
+load(); setInterval(load, 60000); setInterval(() => { if (D) document.getElementById("upd").innerHTML = updHTML(cy.updated || D.updated); }, 30000);
+</script>
+</body>
+</html>

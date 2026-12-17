@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=960, viewport-fit=cover">
+<title>Club World Cup qualification tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1 id="h1">Club World Cup qualification tracker</h1>
+<div class="cyc"><label for="cy">Cycle</label><select id="cy"></select><a class="navlink" id="pl" href="power.html">Power rankings &rarr;</a></div>
+<div id="champ" class="upd gold" style="display:none"></div>
+<p class="sub">Tournament champions qualify automatically (not OFC). Remaining spots go to the top ranked clubs, with a cap of two clubs per nation. Each cycle is separate. Each tab explains its scoring.</p>
+<div id="upd" class="upd" aria-live="polite"></div>
+<div class="tabs" id="tabs"></div>
+<div id="main"><div class="card empty">Loading…</div></div>
+<script src="core.js"></script>
+<script>
+// Read-only public page: it only reads data.json and has no editing controls.
+let D = null, cy = null, cur = "UEFA";
+function pick() { const h = location.hash.slice(1); cy = D.cycles.find(c => c.id === h) || D.cycles.find(c => c.id === D.active) || D.cycles[0]; }
+async function load() {
+  try { const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" }); D = normalize(await r.json()); pick(); render(); }
+  catch (e) { if (!D) document.getElementById("main").innerHTML = '<div class="card empty">Data could not be loaded. If you opened this file directly, serve the folder with a web server (see README).</div>'; }
+}
+function view(k) {
+  const { list, last, q, cf, spots, ss } = calc(cy, k), n = ss.length, cw = cy.champions[k], cols = n + 5;
+  const nameOf = id => { const c = cy.clubs[k].find(x => x.id === id); return c ? esc(c.name) : "Not decided"; };
+  let h = `<div class="card"><div class="sec"><h2>${cf.comp}</h2><span>${q.length} of ${spots} spot${spots > 1 ? "s" : ""} filled${cf.champ ? "" : " · no automatic champion spot"}</span></div><p class="note" style="margin:0 0 8px">${rulesText(k, cy)}</p>`;
+  if (cf.champ) h += `<div class="winners">${ss.map(s => `<span>🏆 ${s}: <strong>${cw[s] ? nameOf(cw[s]) : "Not decided"}</strong></span>`).join("")}</div>`;
+  h += `</div><div class="card wrap"><table class="rt"><tr class="hd"><th>#</th><th class="l">Club</th><th class="l">Country</th>${ss.map(s => `<th>${s}</th>`).join("")}<th>Total</th><th>Status</th></tr>`;
+  if (!list.length) h += `<tr><td colspan="${cols}" class="empty">No clubs yet.</td></tr>`;
+  list.forEach((x, i) => {
+    const c = x.c, isq = isQ(x.st);
+    h += `<tr class="${isq ? "q " : ""}${isDQ(x.st) ? "dq " : ""}${x.st === "champ" ? "champ" : ""}"><td data-label="Rank">${i + 1}</td><td class="l nm"><strong>${esc(c.name)}</strong></td><td class="l" data-label="Country">${esc(c.country)}</td>`;
+    ss.forEach(s => { const r = c.seasons[s] || {};
+      h += `<td data-label="${s}">${x.won.includes(s) ? "🏆 " : ""}<strong>${pts(r, k, cy)}</strong><span class="pts">${cellDetail(r, k)}</span></td>`; });
+    h += `<td class="tot" data-label="Total">${x.t}</td><td data-label="Status">${badge(x.st)}</td></tr>`;
+    if (i === last) h += `<tr class="cut"><td colspan="${cols}"><span>Qualification cut-off</span></td></tr>`;
+  });
+  return h + "</table></div>";
+}
+function render() {
+  document.getElementById("h1").textContent = cy.name + " qualification tracker";
+  document.title = cy.name + " qualification tracker";
+  document.getElementById("cy").innerHTML = cycleOpts(D, cy.id);
+  document.getElementById("pl").href = "power.html#" + cy.id;
+  document.getElementById("tabs").innerHTML = KEYS.map(k => `<button class="${k === cur ? "on" : ""}" data-k="${k}">${k}</button>`).join("") +
+    `<button class="${cur === "CWC" ? "on" : ""}" data-k="CWC">${cy.name}</button>`;
+  document.getElementById("main").innerHTML = cur === "CWC" ? cwcHTML(cy, false, D) : view(cur);
+  document.getElementById("upd").innerHTML = updHTML(cy.updated || D.updated);
+  const ch = document.getElementById("champ"), c = cy.champion;
+  ch.style.display = c && c.name ? "inline-block" : "none";
+  ch.innerHTML = c && c.name ? "🏆 " + esc(cy.name) + " champion: <strong>" + esc(c.name) + "</strong>" + (c.country ? " (" + esc(c.country) + ")" : "") : "";
+}
+document.addEventListener("click", e => { if (e.target.dataset.k) { cur = e.target.dataset.k; render(); } });
+document.getElementById("cy").addEventListener("change", e => { location.hash = e.target.value; });
+window.addEventListener("hashchange", () => { if (D) { pick(); render(); } });
+load(); setInterval(load, 60000); setInterval(() => { if (D) document.getElementById("upd").innerHTML = updHTML(cy.updated || D.updated); }, 30000);
+</script>
+</body>
+</html>

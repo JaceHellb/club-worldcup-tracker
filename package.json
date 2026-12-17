@@ -1,0 +1,7 @@
+{
+  "name": "club-tracker",
+  "version": "1.0.0",
+  "description": "Club World Cup 2029 qualification tracker",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT"
+}
