@@ -1,53 +1,117 @@
-# Club World Cup 2029 qualification tracker
+# Club World Cup 2029 Qualification Tracker
 
-Two parts:
+An interactive FIFA Club World Cup qualification tracker featuring confederation-based club rankings, qualification standings, and tournament allocation systems.
 
-| Part | Where | Who uses it |
-|---|---|---|
-| **Public page** (read-only) | `site/index.html` | Everyone. Has no editing controls. |
-| **Admin editor** | `admin/admin.html` via `server.js` | Only you, on your own computer. |
+## Overview
 
-All data lives in **`site/data.json`**. The admin editor saves to that file, so nothing is lost when you close VS Code or restart the server.
+The Club World Cup Qualification Tracker is an independent project designed to model and visualize qualification for the FIFA Club World Cup.
 
-## Run it (VS Code)
-1. Install Node.js (https://nodejs.org, version 18 or newer).
-2. In VS Code: **File > Open Folder** and choose `club-tracker`.
-3. Open the terminal (**Terminal > New Terminal**) and run:
-   ```
-   node server.js
-   ```
-4. Open **http://localhost:3000/admin** to edit and **http://localhost:3000/** to see the public view.
-5. Stop the server with `Ctrl+C`. Run it again any time; your data is still in `site/data.json`.
+The project tracks club performance across continental competitions, calculates power rankings using confederation-specific scoring systems, and determines qualification through configurable tournament allocation rules.
 
-## Scoring
-- **UEFA:** 2 per win, 1 per draw, 0 per loss. Bonus: 4 for reaching the league phase, 5 for the round of 16, 1 each for the quarter-final, semi-final and final. Set the furthest stage reached with the **Stage** dropdown per season (or the +S / Advance stage buttons).
-- **All other confederations:** 3 per win, 1 per draw, 3 per stage progressed.
+It includes separate qualification records for the 2025 and 2029 Club World Cup cycles.
 
-## Using the admin
-- Add clubs and their country on each confederation tab.
-- Under **Tournament winners**, pick the winner of each season. That club is marked Qualified · Champion.
-- Use **Live update** (+ Win, + Draw, + Stage progressed, Add points) as results come in. Use Undo to reverse an entry.
-- The top of the page shows "Saved ✓". If it shows a red warning, the server is not running.
+## Features
 
-## Never lose progress
-- Autosaves on every change to `site/data.json`.
-- The previous version is kept as `site/data.json.bak`.
-- A dated backup is created each day in `backups/`.
-- Optional: put the folder in Git (`git init`, commit) or a synced folder (OneDrive, Dropbox).
+- **Six Confederations:** Separate ranking and qualification systems for UEFA, CONMEBOL, CONCACAF, AFC, CAF, and OFC.
+- **Four-Season Ranking Cycles:** Tracks club performance across four seasons within each qualification cycle.
+- **Club Power Rankings:** Calculates cumulative points and rankings based on continental competition performance.
+- **Qualification Standings:** Displays qualified clubs, ranking positions, and qualification cutoffs.
+- **Continental Champions:** Accounts for continental tournament winners in qualification allocation.
+- **Host Allocation:** Supports qualification spots allocated to host countries.
+- **Country Restrictions:** Implements configurable limits on qualifying clubs from individual countries.
+- **Disqualification Management:** Supports club disqualifications and replacement qualification.
+- **Historical Qualification Cycles:** Maintains separate qualification records for the 2025 and 2029 tournaments.
+- **Administrative Editor:** Provides tools for managing clubs, performance records, tournament winners, and qualification rules.
 
-## Publish for viewers (read-only)
-Deploy only the **`site`** folder to any static host (Netlify, Cloudflare Pages, GitHub Pages, Vercel).
-- Do not upload `admin/`, `server.js` or `private/`. Viewers then cannot add clubs or points.
-- To publish an update: edit in the admin, then re-deploy the `site` folder (Netlify drag-and-drop, or `git push` if the host is connected to a repo).
-- The public page refreshes its data every minute and shows a **Last updated** time under the title. That time is set each time you save in the admin.
+## Ranking System
 
-`server.js` listens on `127.0.0.1` only, so nobody else on your network can reach the editor.
+Club rankings are calculated using performance points accumulated across four seasons within each confederation's continental competition.
 
-## Preview the public page without Node
-Install the **Live Server** extension, right-click `site/index.html` and choose **Open with Live Server**. (Editing needs `node server.js`.)
+### Scoring Rules
 
-## One-click start in VS Code
-The `.vscode/tasks.json` file adds a start button:
-- Press **Cmd+Shift+B** (or **Terminal > Run Build Task**) to start the server.
-- Stop it by clicking the trash can on the terminal panel, or press `Ctrl+C` in it.
-- The task uses zsh (the macOS default) so it can find Node installed with nvm. On Windows or Linux, edit the `options` block in `tasks.json` or just run `node server.js`.
+- **UEFA:** 2 points per win, 1 point per draw, and 0 points per loss. Additional stage bonuses include 4 points for reaching the league phase, 5 for reaching the round of 16, and 1 point each for reaching the quarter-finals, semi-finals, and final.
+- **All Other Confederations:** 3 points per win, 1 point per draw, and 3 points per stage progressed.
+
+The system uses configurable scoring rules and cumulative four-season totals to determine club rankings.
+
+These calculations represent this project's own qualification model and are not intended to represent FIFA's official ranking or qualification methodology.
+
+## Technologies
+
+- HTML
+- CSS
+- JavaScript
+- Node.js
+- JSON
+
+## Project Structure
+
+| Directory / File | Description |
+|---|---|
+| `site/` | Public-facing qualification tracker and data. |
+| `admin/` | Administrative interface. |
+| `server.js` | Local server and data management. |
+| `site/data.json` | Main ranking and qualification data. |
+| `backups/` | Local dated data backups. |
+| `private/` | Local administrative records. |
+
+## Local Development
+
+The project uses Node.js to run its local administrative server.
+
+1. Install Node.js version 18 or newer.
+2. Open the project folder in VS Code.
+3. Open the integrated terminal.
+4. Run:
+
+```bash
+node server.js
+```
+
+5. Open the administrative editor at `http://localhost:3000/admin`.
+6. Open the public tracker at `http://localhost:3000/`.
+
+The server runs locally on `127.0.0.1`. Each person running their own copy manages their own local project data.
+
+### Administrative Features
+
+- Add clubs and assign their countries within each confederation.
+- Select continental tournament winners.
+- Record wins, draws, and stage progression through the Live Update controls.
+- Add custom points when necessary.
+- Undo previous entries.
+- View save status and administrative updates.
+
+### Data Management
+
+- Changes automatically save to `site/data.json`.
+- A previous data version is retained as `site/data.json.bak`.
+- Dated backups are created in `backups/`.
+- Data remains available after restarting the local server.
+
+## Deployment
+
+The public-facing tracker is contained in the `site/` directory and is designed for static hosting.
+
+Only the `site/` directory should be deployed to the public website. The administrative interface and local server are not part of the hosted deployment.
+
+When changes are made through the local administrative editor, the updated `site/data.json` must be committed and pushed to GitHub for the hosted website to receive those changes.
+
+The public tracker refreshes its data every minute and displays a Last Updated timestamp.
+
+## VS Code Shortcut
+
+The project includes a VS Code build task for starting the local server.
+
+- Press `Cmd + Shift + B` or select **Terminal → Run Build Task** to start the server.
+- Stop the server using `Ctrl + C` in the terminal.
+
+## License and Copyright
+
+Copyright © 2026. All rights reserved.
+
+This project is provided under the accompanying Personal Use License. Personal, non-commercial local use is permitted subject to its terms. Public hosting, redistribution, and commercial use require prior written permission.
+
+## Disclaimer
+
+This is an independent, unofficial project and is not affiliated with, endorsed by, or associated with FIFA or any football confederation. All rankings and qualification calculations are based on this project's own configurable scoring and allocation model and should not be interpreted as official qualification standings or rankings.
