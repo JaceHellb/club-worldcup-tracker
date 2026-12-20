@@ -229,7 +229,7 @@ function cwcHTML(cy, edit, d) {
     h += `<div class="card cwc"><div class="sec"><h2>${k}</h2><span>${q.length} / ${spots}</span></div><table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"></colgroup><tr class="hd"><th>#</th><th>Team</th><th>Country</th><th>Points</th><th>Status</th></tr>`;
     for (let i = 0; i < spots; i++) {
       const x = q[i];
-      h += x ? `<tr><td>${i+1}</td><td><strong>${esc(x.c.name)}</strong></td><td>${esc(x.c.country)}</td><td>${x.t == null ? "—" : x.t + " pts"}</td><td><span class="badge ${x.st==="champ"?"c":"r"}">${x.st==="champ"?"Champion "+esc(x.won.join(", ")):x.st==="repl"?"Qualified · Replacement":"Ranking"}</span></td></tr>`
+      h += x ? `<tr><td>${i+1}</td><td><strong>${esc(x.c.name)}</strong></td><td>${ctry(x.c.country)}</td><td>${x.t == null ? "—" : x.t + " pts"}</td><td><span class="badge ${x.st==="champ"?"c":"r"}">${x.st==="champ"?"Champion "+esc(x.won.join(", ")):x.st==="repl"?"Qualified · Replacement":"Ranking"}</span></td></tr>`
              : `<tr><td>${i+1}</td><td colspan="4" style="color:var(--mut)">To be decided</td></tr>`;
     }
     h += "</table>" + (dq.length ? `<div class="note" style="color:var(--red)">Disqualified: ${dq.map(x => esc(x.c.name) + (x.st === "dqchamp" ? " (champion)" : "")).join(", ")}</div>` : "") + "</div>";
@@ -238,19 +238,19 @@ function cwcHTML(cy, edit, d) {
   let host = "";
   for (let i = 0; i < N; i++) {
     const hh = cy.hosts[i] || {}, hp = picks[i], country = (hh.auto === false ? (hp && hp.country) : hh.country) || "";
-    host += `<div>${N > 1 ? "Host " + (i + 1) : "Host"} country: <strong>${country ? esc(country) : "To be decided"}</strong>` +
+    host += `<div>${N > 1 ? "Host " + (i + 1) : "Host"} country: <strong>${country ? ctry(country) : "To be decided"}</strong>` +
       (hp ? (hp.already ? ` · <span class="note">${esc(hp.name)} has already qualified, so this host spot is not used</span>`
-            : ` · host spot: <strong>${esc(hp.name)}</strong>${hp.country ? " (" + esc(hp.country) + ")" : ""} <span class="badge h">${hp.manual ? "Host club" : "Host country"}</span>`)
+            : ` · host spot: <strong>${esc(hp.name)}</strong>${hp.country ? " (" + ctry(hp.country) + ")" : ""} <span class="badge h">${hp.manual ? "Host club" : "Host country"}</span>`)
           : (country || hh.club ? ` · <span class="note">no eligible club yet</span>` : "")) + "</div>";
   }
   if (!N) host = `<div class="note">No host spot in this cycle.</div>`;
   else if (N > 1) host += `<div class="note">${cy.hostMode === "takes" ? "Extra hosts take spots from the confederations" + (dk.length ? " (" + dk.map(k => k + " −" + ded[k]).join(", ") + ")" : "") + ", so the total stays at " + baseSlots(cy) + "." : "Each extra host adds a team to the total."}</div>`;
-  const ch = cy.champion && cy.champion.name ? `<div>Champion: <strong>🏆 ${esc(cy.champion.name)}</strong>${cy.champion.country ? " (" + esc(cy.champion.country) + ")" : ""}</div>` : `<div>Champion: <strong>To be decided</strong></div>`;
+  const ch = cy.champion && cy.champion.name ? `<div>Champion: <strong>🏆 ${esc(cy.champion.name)}</strong>${cy.champion.country ? " (" + ctry(cy.champion.country) + ")" : ""}</div>` : `<div>Champion: <strong>To be decided</strong></div>`;
   let df = "";
   if (cy.defender) {
     const x = defenderOf(d, cy), p = prevCycle(d, cy);
     df = x ? (x.already ? `<div class="note">Defending champion ${esc(x.name)} has already qualified through the normal route, so no extra place is used.</div>`
-                        : `<div>Defending champion (extra place on top of the ${baseSlots(cy)} teams): <strong>${esc(x.name)}</strong>${x.country ? " (" + esc(x.country) + ")" : ""}, champion of ${esc(x.from)}</div>`)
+                        : `<div>Defending champion (extra place on top of the ${baseSlots(cy)} teams): <strong>${esc(x.name)}</strong>${x.country ? " (" + ctry(x.country) + ")" : ""}, champion of ${esc(x.from)}</div>`)
               : `<div class="note">Defending champion place is on, but ${p ? esc(p.name) + " has no champion set yet" : "there is no earlier cycle"}.</div>`;
   }
   return `<div class="card cwc"><div class="sec"><h2>${esc(cy.name)}</h2><span id="cnt">${qualifiedCount(d, cy)} / ${totalSlots(d, cy)} teams</span></div>${ch}${host}${df}</div>` + h;
