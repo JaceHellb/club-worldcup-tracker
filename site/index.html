@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="brand"><img src="img/2trackerlogo.png" alt="Site logo" ></div>
 <h1 id="h1">Club World Cup qualification tracker</h1>
 <div class="cyc"><label for="cy">Cycle</label><select id="cy"></select><a class="navlink" id="pl" href="power.html">Power rankings &rarr;</a></div>
 <div id="champ" class="upd gold" style="display:none"></div>
@@ -14,6 +15,7 @@
 <div id="upd" class="upd" aria-live="polite"></div>
 <div class="tabs" id="tabs"></div>
 <div id="main"><div class="card empty">Loading…</div></div>
+<script src="flags.js"></script>
 <script src="core.js"></script>
 <script>
 // Read-only public page: it only reads data.json and has no editing controls.
@@ -32,7 +34,7 @@ function view(k) {
   if (!list.length) h += `<tr><td colspan="${cols}" class="empty">No clubs yet.</td></tr>`;
   list.forEach((x, i) => {
     const c = x.c, isq = isQ(x.st);
-    h += `<tr class="${isq ? "q " : ""}${isDQ(x.st) ? "dq " : ""}${x.st === "champ" ? "champ" : ""}"><td data-label="Rank">${i + 1}</td><td class="l nm"><strong>${esc(c.name)}</strong></td><td class="l" data-label="Country">${esc(c.country)}</td>`;
+    h += `<tr class="${isq ? "q " : ""}${isDQ(x.st) ? "dq " : ""}${x.st === "champ" ? "champ" : ""}"><td data-label="Rank">${i + 1}</td><td class="l nm"><strong>${esc(c.name)}</strong></td><td class="l" data-label="Country">${ctry(c.country)}</td>`;
     ss.forEach(s => { const r = c.seasons[s] || {};
       h += `<td data-label="${s}">${x.won.includes(s) ? "🏆 " : ""}<strong>${pts(r, k, cy)}</strong><span class="pts">${cellDetail(r, k)}</span></td>`; });
     h += `<td class="tot" data-label="Total">${x.t}</td><td data-label="Status">${badge(x.st)}</td></tr>`;
@@ -51,7 +53,7 @@ function render() {
   document.getElementById("upd").innerHTML = updHTML(cy.updated || D.updated);
   const ch = document.getElementById("champ"), c = cy.champion;
   ch.style.display = c && c.name ? "inline-block" : "none";
-  ch.innerHTML = c && c.name ? "🏆 " + esc(cy.name) + " champion: <strong>" + esc(c.name) + "</strong>" + (c.country ? " (" + esc(c.country) + ")" : "") : "";
+  ch.innerHTML = c && c.name ? "🏆 " + esc(cy.name) + " champion: <strong>" + esc(c.name) + "</strong>" + (c.country ? " (" + ctry(c.country) + ")" : "") : "";
 }
 document.addEventListener("click", e => { if (e.target.dataset.k) { cur = e.target.dataset.k; render(); } });
 document.getElementById("cy").addEventListener("change", e => { location.hash = e.target.value; });

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="brand"><img src="img/2trackerlogo.png" alt="Site logo" ></div>
 <h1 id="h1">Power rankings</h1>
 <nav class="tabs" aria-label="Pages">
   <a class="navlink" id="bk" href="index.html">&larr; Qualification tracker</a>
@@ -29,6 +30,7 @@
   <table id="tbl" class="rt"></table>
 </div>
 <p class="sub" style="margin-top:14px"><a id="bk2" href="index.html">&larr; Back to the qualification tracker</a></p>
+<script src="flags.js"></script>
 <script src="core.js"></script>
 <script>
 // Read-only power rankings. Reads data.json only. One confederation and one cycle at a time.
@@ -80,7 +82,7 @@ function render() {
   let h = `<tr class="hd"><th>#</th><th>Conf rank</th><th class="l">Club</th><th class="l">Country</th>${YEARS.map(y => `<th class="${String(y) === fy ? "hl" : ""}">${y}</th>`).join("")}<th>${fy === "all" ? "Total" : "Points"}</th><th>${cy.name}</th></tr>`;
   if (!sorted.length) h += `<tr><td colspan="${YEARS.length + 6}" class="empty">No clubs match these filters.</td></tr>`;
   sorted.forEach(r => {
-    h += `<tr><td data-label="Rank">${m.get(r)}</td><td data-label="Conf rank">${confRank.get(r)}</td><td class="l nm"><strong>${esc(r.c.name)}</strong></td><td class="l" data-label="Country">${esc(r.c.country)}</td>` +
+    h += `<tr><td data-label="Rank">${m.get(r)}</td><td data-label="Conf rank">${confRank.get(r)}</td><td class="l nm"><strong>${esc(r.c.name)}</strong></td><td class="l" data-label="Country">${ctry(r.c.country)}</td>` +
       YEARS.map(y => `<td class="${String(y) === fy ? "hl" : ""}" data-label="${y}">${r.y[y]}</td>`).join("") +
       `<td class="pw" data-label="${fy === "all" ? "Total" : "Points"}">${key(r)}</td><td data-label="${esc(cy.name)}">${(isQ(r.st) || isDQ(r.st)) ? badge(r.st) : '<span class="badge">&ndash;</span>'}</td></tr>`;
   });
