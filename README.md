@@ -48,12 +48,12 @@ These calculations represent this project's own qualification model and are not 
 
 | Directory / File | Description |
 |---|---|
-| `site/` | Public-facing qualification tracker and data. |
-| `admin/` | Administrative interface. |
-| `server.js` | Local server and data management. |
-| `site/data.json` | Main ranking and qualification data. |
-| `backups/` | Local dated data backups. |
-| `private/` | Local administrative records. |
+| ‘site/' | Public-facing qualification tracker and data. |
+| ‘admin/' | Administrative interface. |
+| ‘server.js' | Local server and data management. |
+| 'site/data.json' | Main ranking and qualification data. |
+| ‘backups/' | Local dated data backups. |
+| ‘private/' | Local administrative records. |
 
 ## Local Development
 
@@ -64,14 +64,12 @@ The project uses Node.js to run its local administrative server.
 3. Open the integrated terminal.
 4. Run:
 
-```bash
 node server.js
-```
 
-5. Open the administrative editor at `http://localhost:3000/admin`.
-6. Open the public tracker at `http://localhost:3000/`.
+5. Open the administrative editor at 'http://localhost:3000/admin'.
+6. Open the public tracker at 'http://localhost:3000/'.
 
-The server runs locally on `127.0.0.1`. Each person running their own copy manages their own local project data.
+The server runs locally on ‘127.0.0.1'. Each person running their own copy manages their own local project data.
 
 ### Administrative Features
 
@@ -84,18 +82,18 @@ The server runs locally on `127.0.0.1`. Each person running their own copy manag
 
 ### Data Management
 
-- Changes automatically save to `site/data.json`.
-- A previous data version is retained as `site/data.json.bak`.
-- Dated backups are created in `backups/`.
+- Changes automatically save to 'site/data.json'.
+- A previous data version is retained as 'site/data.json.bak'.
+- Dated backups are created in ‘backups/'.
 - Data remains available after restarting the local server.
 
 ## Deployment
 
-The public-facing tracker is contained in the `site/` directory and is designed for static hosting.
+The public-facing tracker is contained in the ‘site/' directory and is designed for static hosting.
 
-Only the `site/` directory should be deployed to the public website. The administrative interface and local server are not part of the hosted deployment.
+Only the ‘site/' directory should be deployed to the public website. The administrative interface and local server are not part of the hosted deployment.
 
-When changes are made through the local administrative editor, the updated `site/data.json` must be committed and pushed to GitHub for the hosted website to receive those changes.
+When changes are made through the local administrative editor, the updated 'site/data.json' must be committed and pushed to GitHub for the hosted website to receive those changes.
 
 The public tracker refreshes its data every minute and displays a Last Updated timestamp.
 
@@ -103,8 +101,8 @@ The public tracker refreshes its data every minute and displays a Last Updated t
 
 The project includes a VS Code build task for starting the local server.
 
-- Press `Cmd + Shift + B` or select **Terminal → Run Build Task** to start the server.
-- Stop the server using `Ctrl + C` in the terminal.
+- Press 'Cmd + Shift + B' or select **Terminal → Run Build Task** to start the server.
+- Stop the server using 'Ctrl + C' in the terminal.
 
 ## License and Copyright
 
